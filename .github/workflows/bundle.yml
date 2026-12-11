@@ -30,7 +30,7 @@ env:
     eslint prettier stylelint tailwindcss-language-server css-modules-kit typescript-styled-plugin
     js-debug
   # Nice to have; a failure here does not stop the bundle.
-  OPTIONAL_TOOLS: groovy-language-server oxlint biome
+  OPTIONAL_TOOLS: oxlint biome
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_RELEASE_STRIP: debuginfo
   CARGO_PROFILE_RELEASE_DEBUG: "0"

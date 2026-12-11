@@ -42,7 +42,7 @@ chạy trên Windows → cấu trúc thư mục, launcher `.cmd` và manifest `.
 |---|---|
 | Spring Boot | `java-analyzer` (gốc) + `java-analyzer-mani` (**bản vá** [`patches/`](patches/): `@Value` ở module thư viện ↔ `application.yml` của module app), `jdtls`, `java-debug`, `lombok`, `lemminx` (pom.xml / XML), `yaml-language-server` |
 | Angular / TypeScript | `vtsls`, `typescript-language-server`, `angular-language-server`, `vscode-html/css/json-language-server`, `eslint`, `prettier`, `stylelint`, `tailwindcss-language-server`, `css-modules-kit`, `typescript-styled-plugin`, `js-debug` (debug trên trình duyệt) |
-| Thêm nếu cài được | `groovy-language-server` (build.gradle), `oxlint`, `biome` |
+| Thêm nếu cài được | `oxlint`, `biome` |
 | Runtime | `tools\node_modules\.bin\node.exe` — Node portable cho các server viết bằng JS; nằm trong PATH riêng của OpenIDEA, **không** cài Node vào máy |
 | Giao diện | `plugins\lanfunoe.dark-plus-0.1.0.oiplugin` — theme VS Code Dark+ (có chữ ký marketplace OpenIDEA) |
 
