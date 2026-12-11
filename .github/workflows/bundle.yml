@@ -1,0 +1,137 @@
+name: Bundle (Windows x64)
+
+# Build the offline OpenIDEA bundle for Windows x64 on a Windows runner, so the
+# company machine only unzips files: no compiler, no npm, no Node install.
+#   - java-analyzer (upstream tag + patches/*.patch) -> java-analyzer.exe
+#   - java-analyzer upstream (same tag)              -> managed copy, so OpenIDEA never tries to download it
+#   - yaml-language-server via npm (real Windows .cmd shims) + portable node.exe
+#   - theme plugin package (.oiplugin, signed by the OpenIDEA marketplace)
+# Push a tag v* (or run manually) -> GitHub Release with openidea-offline-win-x64.zip.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  JAVA_ANALYZER_TAG: v0.3.24
+  NODE_VERSION: v22.23.4
+  YAML_LS_VERSION: 2.0.0
+  THEME_URL: https://github.com/l0ng-ai/openidea-plugins/releases/download/index/lanfunoe.dark-plus-0.1.0.oiplugin
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_STRIP: debuginfo
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # keep LF: the patch must match java-analyzer's sources byte for byte
+      - run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Checkout java-analyzer ${{ env.JAVA_ANALYZER_TAG }}
+        uses: actions/checkout@v4
+        with:
+          repository: l0ng-ai/java-analyzer
+          ref: ${{ env.JAVA_ANALYZER_TAG }}
+          path: ja
+
+      - name: Apply patches
+        working-directory: ja
+        run: |
+          for p in ../patches/*.patch; do echo "applying $p"; git apply --whitespace=nowarn "$p"; done
+          git diff --stat
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ja
+          key: ${{ env.JAVA_ANALYZER_TAG }}
+
+      - name: Build patched java-analyzer.exe
+        working-directory: ja
+        run: cargo build --release --locked --package java-analyzer --target x86_64-pc-windows-msvc
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Assemble bundle
+        run: |
+          set -euo pipefail
+          B=dist/openidea-offline-win-x64
+          ver="${JAVA_ANALYZER_TAG#v}"
+          mkdir -p "$B/tools/java-analyzer/bin" "$B/tools/java-analyzer-mani/bin" "$B/plugins"
+
+          # patched build (used through Settings > tools.java-analyzer.path)
+          cp ja/target/x86_64-pc-windows-msvc/release/java-analyzer.exe "$B/tools/java-analyzer-mani/bin/"
+          printf '{\n  "version": "%s-mani",\n  "source": "patches/java-analyzer-visible-resources-dependents.patch"\n}\n' "$ver" \
+            > "$B/tools/java-analyzer-mani/.openidea-tool.json"
+
+          # upstream build in the managed place, same manifest OpenIDEA writes after its own download
+          src="https://github.com/l0ng-ai/java-analyzer/releases/download/${JAVA_ANALYZER_TAG}/java-analyzer-windows-x86_64.zip"
+          curl -fsSL -o ja-up.zip "$src"
+          unzip -o ja-up.zip -d "$B/tools/java-analyzer/bin"
+          printf '{\n  "version": "%s",\n  "source": "%s"\n}\n' "$ver" "$src" > "$B/tools/java-analyzer/.openidea-tool.json"
+
+          # yaml-language-server exactly like OpenIDEA's managed npm install (<tools>/package.json + node_modules)
+          printf '{\n  "name": "openidea-tools",\n  "private": true,\n  "dependencies": {\n    "yaml-language-server": "^%s"\n  }\n}\n' "$YAML_LS_VERSION" \
+            > "$B/tools/package.json"
+          (cd "$B/tools" && npm install --no-audit --no-fund --omit=dev)
+          ls "$B/tools/node_modules/.bin"
+
+          # portable node.exe next to the shims: <tools>/node_modules/.bin is on OpenIDEA's PATH
+          curl -fsSL -o node.zip "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-win-x64.zip"
+          unzip -q -j node.zip "node-${NODE_VERSION}-win-x64/node.exe" -d "$B/tools/node_modules/.bin"
+
+          curl -fsSL -o "$B/plugins/$(basename "$THEME_URL")" "$THEME_URL"
+
+          cp windows/install.ps1 windows/install.cmd README.md "$B/"
+          mkdir -p "$B/patches" && cp patches/*.patch "$B/patches/"
+
+          "$B/tools/java-analyzer-mani/bin/java-analyzer.exe" --version
+          "$B/tools/java-analyzer/bin/java-analyzer.exe" --version
+          "$B/tools/node_modules/.bin/node.exe" --version
+
+          (cd dist && pwsh -NoProfile -Command "Compress-Archive -Path 'openidea-offline-win-x64/*' -DestinationPath 'openidea-offline-win-x64.zip'")
+          (cd dist && sha256sum openidea-offline-win-x64.zip > openidea-offline-win-x64.zip.sha256 && cat *.sha256)
+
+      - name: Smoke test install.ps1 into a temp profile
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'smoke'
+          Expand-Archive dist/openidea-offline-win-x64.zip -DestinationPath $tmp
+          $env:OPENIDEA_LOCAL_DATA_DIR = Join-Path $tmp 'local'
+          $env:OPENIDEA_CONFIG_DIR = Join-Path $tmp 'config'
+          & (Join-Path $tmp 'install.ps1')
+          Get-ChildItem -Recurse (Join-Path $env:OPENIDEA_LOCAL_DATA_DIR 'ai.l0ng.openidea\tools') -Depth 2 | Select-Object -First 30 FullName
+          Get-Content (Join-Path $env:OPENIDEA_CONFIG_DIR 'ai.l0ng.openidea\settings.toml')
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openidea-offline-win-x64
+          path: dist/openidea-offline-win-x64.zip*
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then tag="build-${GITHUB_RUN_NUMBER}"; fi
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" dist/openidea-offline-win-x64.zip* --clobber
+          else
+            gh release create "$tag" dist/openidea-offline-win-x64.zip* --title "$tag" \
+              --notes "OpenIDEA offline bundle for Windows x64 — java-analyzer ${JAVA_ANALYZER_TAG} (+patches), yaml-language-server ${YAML_LS_VERSION}, node ${NODE_VERSION}, VS Code Dark+ theme."
+          fi
