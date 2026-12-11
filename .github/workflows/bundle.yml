@@ -31,8 +31,6 @@ env:
     vscode-html-language-server vscode-css-language-server vscode-json-language-server
     eslint prettier stylelint tailwindcss-language-server css-modules-kit typescript-styled-plugin
     js-debug
-  # Nice to have; a failure here does not stop the bundle.
-  OPTIONAL_TOOLS: oxlint biome
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_RELEASE_STRIP: debuginfo
   CARGO_PROFILE_RELEASE_DEBUG: "0"
@@ -104,7 +102,6 @@ jobs:
           L="$RUNNER_TEMP/local"
           P=oi/target/release/examples/prefetch.exe
           "$P" "$L" $TOOLS
-          for t in $OPTIONAL_TOOLS; do "$P" "$L" "$t" || echo "::warning::optional tool $t not bundled"; done
 
       - name: Assemble bundle
         run: |
@@ -129,6 +126,9 @@ jobs:
           ls "$B/tools/node_modules/.bin"
           echo "largest files:"; find "$B" -type f -size +40M -exec ls -la {} \;
           du -sh "$B"
+          # GitHub rejects files over 100 MB, and LFS objects are served from githubusercontent (blocked)
+          big=$(find "$B" -type f -size +95M)
+          if [[ -n "$big" ]]; then echo "::error::files too large for git: $big"; exit 1; fi
 
       - name: Smoke test install.ps1 into a temp profile
         shell: pwsh

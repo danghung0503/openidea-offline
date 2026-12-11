@@ -45,7 +45,6 @@ chạy trên Windows → cấu trúc thư mục, launcher `.cmd` và manifest `.
 |---|---|
 | Spring Boot | `java-analyzer` (gốc) + `java-analyzer-mani` (**bản vá** [`patches/`](patches/): `@Value` ở module thư viện ↔ `application.yml` của module app), `jdtls`, `java-debug`, `lombok`, `lemminx` (pom.xml / XML), `yaml-language-server` |
 | Angular / TypeScript | `vtsls`, `typescript-language-server`, `angular-language-server`, `vscode-html/css/json-language-server`, `eslint`, `prettier`, `stylelint`, `tailwindcss-language-server`, `css-modules-kit`, `typescript-styled-plugin`, `js-debug` (debug trên trình duyệt) |
-| Thêm nếu cài được | `oxlint`, `biome` |
 | Giao diện | `plugins\lanfunoe.dark-plus-0.1.0.oiplugin` — theme VS Code Dark+ (có chữ ký marketplace OpenIDEA) |
 
 Cần sẵn trên máy: **JDK** (jdtls, chạy app Java) và **Node.js** (các server Angular/TypeScript/YAML). Gói **không** kèm `node.exe`:
@@ -56,7 +55,9 @@ Các tool npm vẫn được đóng sẵn để mở dự án là chạy; muốn
 
 Workflow [`bundle.yml`](.github/workflows/bundle.yml) chạy khi push lên `main` hoặc bấm **Actions › Bundle › Run workflow**,
 rồi ghi đè branch `bundle` (một commit duy nhất, không phình lịch sử).
-Đổi phiên bản / danh sách tool: sửa `OPENIDEA_TAG`, `JAVA_ANALYZER_TAG`, `NODE_VERSION`, `TOOLS`, `OPTIONAL_TOOLS`, `THEME_URL`.
+Đổi phiên bản / danh sách tool: sửa `OPENIDEA_TAG`, `JAVA_ANALYZER_TAG`, `TOOLS`, `THEME_URL`.
+Mỗi file phải < 100 MB (giới hạn của git trên GitHub; không dùng LFS vì LFS phục vụ qua githubusercontent) —
+vd `biome` (101 MB) bị bỏ, máy công ty cài qua npm được.
 Khi upstream java-analyzer đã có bản sửa tương đương thì xoá file trong `patches/`.
 
 ## Giấy phép
