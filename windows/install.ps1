@@ -47,9 +47,11 @@ Copy-Item -Recurse -Force -Path (Join-Path $Here 'tools\*') -Destination $ToolsD
 Get-ChildItem -Recurse -File $ToolsDir | Unblock-File -ErrorAction SilentlyContinue
 
 $Patched = Join-Path $ToolsDir 'java-analyzer-mani\bin\java-analyzer.exe'
-foreach ($exe in @($Patched, (Join-Path $ToolsDir 'java-analyzer\bin\java-analyzer.exe'))) {
-    $v = & $exe --version 2>&1
-    Write-Host ("  {0}: {1}" -f (Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent $exe))), $v)
+$v = & $Patched --version 2>&1
+Write-Host ("  java-analyzer (bản vá): {0}" -f $v)
+Get-ChildItem $ToolsDir -Directory | Where-Object { Test-Path (Join-Path $_.FullName '.openidea-tool.json') } | ForEach-Object {
+    $m = Get-Content -Raw (Join-Path $_.FullName '.openidea-tool.json') | ConvertFrom-Json
+    Write-Host ("  {0,-28} {1}" -f $_.Name, $m.version)
 }
 $node = Join-Path $ToolsDir 'node_modules\.bin\node.exe'
 Write-Host ("  node: {0}" -f (& $node --version))

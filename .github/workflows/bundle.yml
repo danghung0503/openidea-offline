@@ -1,23 +1,36 @@
 name: Bundle (Windows x64)
 
-# Build the offline OpenIDEA bundle for Windows x64 on a Windows runner, so the
-# company machine only unzips files: no compiler, no npm, no Node install.
-#   - java-analyzer (upstream tag + patches/*.patch) -> java-analyzer.exe
-#   - java-analyzer upstream (same tag)              -> managed copy, so OpenIDEA never tries to download it
-#   - yaml-language-server via npm (real Windows .cmd shims) + portable node.exe
+# Builds the offline OpenIDEA bundle for Windows x64 on a Windows runner and commits it,
+# unzipped, to the orphan branch `bundle`. The company network blocks *.githubusercontent.com
+# (release assets and raw files live there), so the bundle must be reachable through
+# github.com itself: `git clone -b bundle` or Download ZIP (codeload.github.com).
+#
+#   - tools: installed with OpenIDEA's own installer (ide_tools::Tools::install, prefetch/prefetch.rs)
+#            -> same layout, launchers and manifests as the IDE writes on Windows
+#   - java-analyzer-mani: java-analyzer + patches/*.patch, built to .exe
+#   - node.exe (portable) in tools/node_modules/.bin, which is on OpenIDEA's PATH
 #   - theme plugin package (.oiplugin, signed by the OpenIDEA marketplace)
-# Push a tag v* (or run manually) -> GitHub Release with openidea-offline-win-x64.zip.
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore: ["README.md"]
   workflow_dispatch:
 
 env:
+  OPENIDEA_TAG: v0.1.59
   JAVA_ANALYZER_TAG: v0.3.24
   NODE_VERSION: v22.23.4
-  YAML_LS_VERSION: 2.0.0
   THEME_URL: https://github.com/l0ng-ai/openidea-plugins/releases/download/index/lanfunoe.dark-plus-0.1.0.oiplugin
+  # Spring Boot (Maven/Gradle) + Angular. Names are OpenIDEA's tool ids (crates/ide-tools/src/registry.rs).
+  TOOLS: >-
+    java-analyzer jdtls java-debug lombok lemminx yaml-language-server
+    vtsls typescript-language-server angular-language-server
+    vscode-html-language-server vscode-css-language-server vscode-json-language-server
+    eslint prettier stylelint tailwindcss-language-server css-modules-kit typescript-styled-plugin
+    js-debug
+  # Nice to have; a failure here does not stop the bundle.
+  OPTIONAL_TOOLS: groovy-language-server oxlint biome
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_RELEASE_STRIP: debuginfo
   CARGO_PROFILE_RELEASE_DEBUG: "0"
@@ -37,6 +50,13 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: Checkout OpenIDEA ${{ env.OPENIDEA_TAG }}
+        uses: actions/checkout@v4
+        with:
+          repository: l0ng-ai/openidea
+          ref: ${{ env.OPENIDEA_TAG }}
+          path: oi
+
       - name: Checkout java-analyzer ${{ env.JAVA_ANALYZER_TAG }}
         uses: actions/checkout@v4
         with:
@@ -44,94 +64,93 @@ jobs:
           ref: ${{ env.JAVA_ANALYZER_TAG }}
           path: ja
 
-      - name: Apply patches
+      - name: Apply java-analyzer patches
         working-directory: ja
         run: |
           for p in ../patches/*.patch; do echo "applying $p"; git apply --whitespace=nowarn "$p"; done
           git diff --stat
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: ja
-          key: ${{ env.JAVA_ANALYZER_TAG }}
-
-      - name: Build patched java-analyzer.exe
-        working-directory: ja
-        run: cargo build --release --locked --package java-analyzer --target x86_64-pc-windows-msvc
+          workspaces: |
+            ja
+            oi
 
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
 
+      - name: Build patched java-analyzer.exe
+        working-directory: ja
+        run: cargo build --release --locked --package java-analyzer
+
+      - name: Build prefetch (OpenIDEA's tool installer)
+        working-directory: oi
+        run: |
+          mkdir -p crates/ide-tools/examples
+          cp ../prefetch/prefetch.rs crates/ide-tools/examples/
+          cargo build --release -p ide-tools --example prefetch
+
+      - name: Install tools with OpenIDEA's installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          L="$RUNNER_TEMP/local"
+          P=oi/target/release/examples/prefetch.exe
+          "$P" "$L" $TOOLS
+          for t in $OPTIONAL_TOOLS; do "$P" "$L" "$t" || echo "::warning::optional tool $t not bundled"; done
+
       - name: Assemble bundle
         run: |
           set -euo pipefail
-          B=dist/openidea-offline-win-x64
-          ver="${JAVA_ANALYZER_TAG#v}"
-          mkdir -p "$B/tools/java-analyzer/bin" "$B/tools/java-analyzer-mani/bin" "$B/plugins"
+          L="$RUNNER_TEMP/local"
+          B=dist
+          rm -rf "$B" && mkdir -p "$B/plugins" "$B/patches"
+          cp -r "$L/tools" "$B/tools"
+          rm -rf "$B"/tools/.staging-* "$B"/tools/.previous-* "$B"/tools/.downloads
 
-          # patched build (used through Settings > tools.java-analyzer.path)
-          cp ja/target/x86_64-pc-windows-msvc/release/java-analyzer.exe "$B/tools/java-analyzer-mani/bin/"
-          printf '{\n  "version": "%s-mani",\n  "source": "patches/java-analyzer-visible-resources-dependents.patch"\n}\n' "$ver" \
-            > "$B/tools/java-analyzer-mani/.openidea-tool.json"
+          mkdir -p "$B/tools/java-analyzer-mani/bin"
+          cp ja/target/release/java-analyzer.exe "$B/tools/java-analyzer-mani/bin/"
+          printf '{\n  "version": "%s-mani",\n  "source": "patches/java-analyzer-visible-resources-dependents.patch"\n}\n' \
+            "${JAVA_ANALYZER_TAG#v}" > "$B/tools/java-analyzer-mani/.openidea-tool.json"
 
-          # upstream build in the managed place, same manifest OpenIDEA writes after its own download
-          src="https://github.com/l0ng-ai/java-analyzer/releases/download/${JAVA_ANALYZER_TAG}/java-analyzer-windows-x86_64.zip"
-          curl -fsSL -o ja-up.zip "$src"
-          unzip -o ja-up.zip -d "$B/tools/java-analyzer/bin"
-          printf '{\n  "version": "%s",\n  "source": "%s"\n}\n' "$ver" "$src" > "$B/tools/java-analyzer/.openidea-tool.json"
-
-          # yaml-language-server exactly like OpenIDEA's managed npm install (<tools>/package.json + node_modules)
-          printf '{\n  "name": "openidea-tools",\n  "private": true,\n  "dependencies": {\n    "yaml-language-server": "^%s"\n  }\n}\n' "$YAML_LS_VERSION" \
-            > "$B/tools/package.json"
-          (cd "$B/tools" && npm install --no-audit --no-fund --omit=dev)
-          ls "$B/tools/node_modules/.bin"
-
-          # portable node.exe next to the shims: <tools>/node_modules/.bin is on OpenIDEA's PATH
           curl -fsSL -o node.zip "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-win-x64.zip"
           unzip -q -j node.zip "node-${NODE_VERSION}-win-x64/node.exe" -d "$B/tools/node_modules/.bin"
 
           curl -fsSL -o "$B/plugins/$(basename "$THEME_URL")" "$THEME_URL"
-
           cp windows/install.ps1 windows/install.cmd README.md "$B/"
-          mkdir -p "$B/patches" && cp patches/*.patch "$B/patches/"
+          cp patches/*.patch "$B/patches/"
 
           "$B/tools/java-analyzer-mani/bin/java-analyzer.exe" --version
-          "$B/tools/java-analyzer/bin/java-analyzer.exe" --version
           "$B/tools/node_modules/.bin/node.exe" --version
-
-          (cd dist && pwsh -NoProfile -Command "Compress-Archive -Path 'openidea-offline-win-x64/*' -DestinationPath 'openidea-offline-win-x64.zip'")
-          (cd dist && sha256sum openidea-offline-win-x64.zip > openidea-offline-win-x64.zip.sha256 && cat *.sha256)
+          find "$B/tools" -maxdepth 2 -name '.openidea-tool.json' | sort
+          ls "$B/tools/node_modules/.bin"
+          echo "largest files:"; find "$B" -type f -size +40M -exec ls -la {} \;
+          du -sh "$B"
 
       - name: Smoke test install.ps1 into a temp profile
         shell: pwsh
         run: |
-          $tmp = Join-Path $env:RUNNER_TEMP 'smoke'
-          Expand-Archive dist/openidea-offline-win-x64.zip -DestinationPath $tmp
-          $env:OPENIDEA_LOCAL_DATA_DIR = Join-Path $tmp 'local'
-          $env:OPENIDEA_CONFIG_DIR = Join-Path $tmp 'config'
-          & (Join-Path $tmp 'install.ps1')
-          Get-ChildItem -Recurse (Join-Path $env:OPENIDEA_LOCAL_DATA_DIR 'ai.l0ng.openidea\tools') -Depth 2 | Select-Object -First 30 FullName
+          $env:OPENIDEA_LOCAL_DATA_DIR = Join-Path $env:RUNNER_TEMP 'smoke-local'
+          $env:OPENIDEA_CONFIG_DIR = Join-Path $env:RUNNER_TEMP 'smoke-config'
+          & ./dist/install.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-Content (Join-Path $env:OPENIDEA_CONFIG_DIR 'ai.l0ng.openidea\settings.toml')
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: openidea-offline-win-x64
-          path: dist/openidea-offline-win-x64.zip*
-
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Commit bundle to branch `bundle`
+        working-directory: dist
         run: |
-          tag="${GITHUB_REF_NAME}"
-          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then tag="build-${GITHUB_RUN_NUMBER}"; fi
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" dist/openidea-offline-win-x64.zip* --clobber
-          else
-            gh release create "$tag" dist/openidea-offline-win-x64.zip* --title "$tag" \
-              --notes "OpenIDEA offline bundle for Windows x64 — java-analyzer ${JAVA_ANALYZER_TAG} (+patches), yaml-language-server ${YAML_LS_VERSION}, node ${NODE_VERSION}, VS Code Dark+ theme."
-          fi
+          set -euo pipefail
+          printf '* -text\n' > .gitattributes
+          git init -q
+          git checkout -q -b bundle
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.longpaths true
+          git add -A
+          git commit -q -m "OpenIDEA offline bundle (Windows x64) from ${GITHUB_SHA::7}: OpenIDEA ${OPENIDEA_TAG}, java-analyzer ${JAVA_ANALYZER_TAG}+patches, node ${NODE_VERSION}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" bundle
