@@ -119,7 +119,7 @@ jobs:
             "${JAVA_ANALYZER_TAG#v}" > "$B/tools/java-analyzer-mani/.openidea-tool.json"
 
           curl -fsSL -o node.zip "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-win-x64.zip"
-          unzip -q -j node.zip "node-${NODE_VERSION}-win-x64/node.exe" -d "$B/tools/node_modules/.bin"
+          7z e -y node.zip "node-${NODE_VERSION}-win-x64/node.exe" -o"$B/tools/node_modules/.bin" > /dev/null
 
           curl -fsSL -o "$B/plugins/$(basename "$THEME_URL")" "$THEME_URL"
           cp windows/install.ps1 windows/install.cmd README.md "$B/"
