@@ -1,7 +1,7 @@
 ﻿<#
   Cài gói OpenIDEA offline (Windows x64) — không cần mạng, không cài/biên dịch gì.
 
-  - tools\*  -> <local-data>\ai.l0ng.openidea\tools   (java-analyzer, java-analyzer-mani, yaml-language-server, node.exe)
+  - tools\*  -> <local-data>\ai.l0ng.openidea\tools   (language server Java/Spring + Angular, java-analyzer-mani)
   - settings.toml: [tools.java-analyzer] path = bản vá (java-analyzer-mani)  — bỏ qua với -NoPatched
   - Theme: plugins\*.oiplugin, cài trong OpenIDEA: Settings > Plugins > (bánh răng) > Install Plugin from Package File…
 
@@ -53,8 +53,12 @@ Get-ChildItem $ToolsDir -Directory | Where-Object { Test-Path (Join-Path $_.Full
     $m = Get-Content -Raw (Join-Path $_.FullName '.openidea-tool.json') | ConvertFrom-Json
     Write-Host ("  {0,-28} {1}" -f $_.Name, $m.version)
 }
-$node = Join-Path $ToolsDir 'node_modules\.bin\node.exe'
-Write-Host ("  node: {0}" -f (& $node --version))
+# Các language server JS (Angular, TypeScript, YAML…) chạy bằng Node có sẵn trên máy.
+$sysNode = Get-Command node -ErrorAction SilentlyContinue
+if ($sysNode) { Write-Host ("  node (hệ thống): {0}" -f (& $sysNode.Source --version)) }
+else { Write-Warning 'Không thấy node trong PATH — các language server Angular/TypeScript/YAML cần Node.js.' }
+# Gói cũ từng kèm node.exe trong tools: gỡ để không che Node của dự án.
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $ToolsDir 'node_modules\.bin\node.exe')
 
 # settings.toml: đặt/xoá [tools.java-analyzer] path. TOML literal string ('...') để giữ nguyên dấu \.
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null

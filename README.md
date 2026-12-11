@@ -4,6 +4,9 @@ Gói cài **offline** cho [OpenIDEA](https://github.com/l0ng-ai/openidea) trên 
 - mạng nội bộ **chặn `*.githubusercontent.com`** (OpenIDEA không tự tải được language server / plugin; file Release và raw cũng nằm ở host này),
 - **không được cài công cụ build** — mọi thứ đã build sẵn (`.exe`, `node_modules` đã cài), chỉ copy file.
 
+Máy đích đã có **Node.js** và **JDK**, tải được gói npm / Maven; thứ bị chặn là các tool OpenIDEA tải từ GitHub Releases
+(java-analyzer, lemminx, js-debug, theme) và từ Eclipse / Open VSX (jdtls, java-debug).
+
 Gói được GitHub Actions (runner Windows) dựng và **commit thẳng vào branch [`bundle`](../../tree/bundle)** của repo này,
 nên tải được qua chính `github.com`.
 
@@ -43,10 +46,11 @@ chạy trên Windows → cấu trúc thư mục, launcher `.cmd` và manifest `.
 | Spring Boot | `java-analyzer` (gốc) + `java-analyzer-mani` (**bản vá** [`patches/`](patches/): `@Value` ở module thư viện ↔ `application.yml` của module app), `jdtls`, `java-debug`, `lombok`, `lemminx` (pom.xml / XML), `yaml-language-server` |
 | Angular / TypeScript | `vtsls`, `typescript-language-server`, `angular-language-server`, `vscode-html/css/json-language-server`, `eslint`, `prettier`, `stylelint`, `tailwindcss-language-server`, `css-modules-kit`, `typescript-styled-plugin`, `js-debug` (debug trên trình duyệt) |
 | Thêm nếu cài được | `oxlint`, `biome` |
-| Runtime | `tools\node_modules\.bin\node.exe` — Node portable cho các server viết bằng JS; nằm trong PATH riêng của OpenIDEA, **không** cài Node vào máy |
 | Giao diện | `plugins\lanfunoe.dark-plus-0.1.0.oiplugin` — theme VS Code Dark+ (có chữ ký marketplace OpenIDEA) |
 
-Cần sẵn trên máy: **JDK** (cho jdtls / chạy app Java). Lombok và các jar hỗ trợ Java (`java-usages`, `jvm-inspect`) đã có trong OpenIDEA.
+Cần sẵn trên máy: **JDK** (jdtls, chạy app Java) và **Node.js** (các server Angular/TypeScript/YAML). Gói **không** kèm `node.exe`:
+`tools\node_modules\.bin` đứng đầu PATH của OpenIDEA nên một `node.exe` ở đó sẽ che Node của dự án trong terminal / run config.
+Các tool npm vẫn được đóng sẵn để mở dự án là chạy; muốn cập nhật thì OpenIDEA tự cài lại qua npm. Lombok và các jar hỗ trợ Java (`java-usages`, `jvm-inspect`) đã có trong OpenIDEA.
 
 ## Build lại gói
 

@@ -8,7 +8,6 @@ name: Bundle (Windows x64)
 #   - tools: installed with OpenIDEA's own installer (ide_tools::Tools::install, prefetch/prefetch.rs)
 #            -> same layout, launchers and manifests as the IDE writes on Windows
 #   - java-analyzer-mani: java-analyzer + patches/*.patch, built to .exe
-#   - node.exe (portable) in tools/node_modules/.bin, which is on OpenIDEA's PATH
 #   - theme plugin package (.oiplugin, signed by the OpenIDEA marketplace)
 
 on:
@@ -20,6 +19,9 @@ on:
 env:
   OPENIDEA_TAG: v0.1.59
   JAVA_ANALYZER_TAG: v0.3.24
+  # Node only runs npm on the runner; the company PC has its own Node (Angular), so none is bundled:
+  # tools/node_modules/.bin goes first on OpenIDEA's PATH and a bundled node.exe would override
+  # the project's Node in terminals and run configurations.
   NODE_VERSION: v22.23.4
   THEME_URL: https://github.com/l0ng-ai/openidea-plugins/releases/download/index/lanfunoe.dark-plus-0.1.0.oiplugin
   # Spring Boot (Maven/Gradle) + Angular. Names are OpenIDEA's tool ids (crates/ide-tools/src/registry.rs).
@@ -118,15 +120,11 @@ jobs:
           printf '{\n  "version": "%s-mani",\n  "source": "patches/java-analyzer-visible-resources-dependents.patch"\n}\n' \
             "${JAVA_ANALYZER_TAG#v}" > "$B/tools/java-analyzer-mani/.openidea-tool.json"
 
-          curl -fsSL -o node.zip "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-win-x64.zip"
-          7z e -y node.zip "node-${NODE_VERSION}-win-x64/node.exe" -o"$B/tools/node_modules/.bin" > /dev/null
-
           curl -fsSL -o "$B/plugins/$(basename "$THEME_URL")" "$THEME_URL"
           cp windows/install.ps1 windows/install.cmd README.md "$B/"
           cp patches/*.patch "$B/patches/"
 
           "$B/tools/java-analyzer-mani/bin/java-analyzer.exe" --version
-          "$B/tools/node_modules/.bin/node.exe" --version
           find "$B/tools" -maxdepth 2 -name '.openidea-tool.json' | sort
           ls "$B/tools/node_modules/.bin"
           echo "largest files:"; find "$B" -type f -size +40M -exec ls -la {} \;
@@ -152,5 +150,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config core.longpaths true
           git add -A
-          git commit -q -m "OpenIDEA offline bundle (Windows x64) from ${GITHUB_SHA::7}: OpenIDEA ${OPENIDEA_TAG}, java-analyzer ${JAVA_ANALYZER_TAG}+patches, node ${NODE_VERSION}"
+          git commit -q -m "OpenIDEA offline bundle (Windows x64) from ${GITHUB_SHA::7}: OpenIDEA ${OPENIDEA_TAG}, java-analyzer ${JAVA_ANALYZER_TAG}+patches"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" bundle
