@@ -35,8 +35,10 @@ Cách 2 — trình duyệt: mở branch `bundle` › **Code › Download ZIP**
      path = 'C:\Users\<bạn>\AppData\Local\ai.l0ng.openidea\tools\java-analyzer-mani\bin\java-analyzer.exe'
      ```
    Muốn dùng java-analyzer gốc: `powershell -ExecutionPolicy Bypass -File install.ps1 -NoPatched`.
-3. Mở OpenIDEA › **Settings › Plugins › ⚙ › Install Plugin from Package File…** › chọn
-   `plugins\lanfunoe.dark-plus-0.1.0.oiplugin` › **Settings › Appearance › Theme = VSCode Theme**.
+3. Mở OpenIDEA › **Settings › Plugins › ⚙ › Install Plugin from Package File…** › chọn một theme trong `plugins\`:
+   - `mani.material-oceanic-0.1.0.oiplugin` — giống **Material Oceanic** của IntelliJ (gói không ký: bấm xác nhận cảnh báo
+     *unsigned* một lần) › **Settings › Appearance › Theme = Material Oceanic**;
+   - `lanfunoe.dark-plus-0.1.0.oiplugin` — VS Code Dark+ › **Theme = VSCode Theme**.
 4. Kiểm tra **Settings › Language Servers**: các server hiện *Installed*; java-analyzer trỏ tới `java-analyzer-mani\...`
    (nếu không, dán đường dẫn đó vào ô **Path**).
 
@@ -49,7 +51,7 @@ chạy trên Windows → cấu trúc thư mục, launcher `.cmd` và manifest `.
 |---|---|
 | Spring Boot | `java-analyzer` (gốc) + `java-analyzer-mani` (**bản vá** [`patches/`](patches/): `@Value` ở module thư viện ↔ `application.yml` của module app; Ctrl+click key trong `application.yml` về `@Value` / `getProperty`, kể cả key có sẵn của Spring Boot như `server.port` hay key thuộc `@ConfigurationProperties`), `jdtls`, `java-debug`, `lombok`, `lemminx` (pom.xml / XML), `yaml-language-server` |
 | Angular / TypeScript | `vtsls`, `typescript-language-server`, `angular-language-server`, `vscode-html/css/json-language-server`, `eslint`, `prettier`, `stylelint`, `tailwindcss-language-server`, `css-modules-kit`, `typescript-styled-plugin`, `js-debug` (debug trên trình duyệt) |
-| Giao diện | `plugins\lanfunoe.dark-plus-0.1.0.oiplugin` — theme VS Code Dark+ (có chữ ký marketplace OpenIDEA) |
+| Giao diện | `plugins\mani.material-oceanic-0.1.0.oiplugin` — theme Material Oceanic (nguồn [`themes/material-oceanic`](themes/material-oceanic/), ảnh [screenshot](themes/material-oceanic/screenshot.png)); `plugins\lanfunoe.dark-plus-0.1.0.oiplugin` — VS Code Dark+ (có chữ ký marketplace OpenIDEA) |
 
 Cần sẵn trên máy: **JDK** (jdtls, chạy app Java) và **Node.js** (các server Angular/TypeScript/YAML). Gói **không** kèm `node.exe`:
 `tools\node_modules\.bin` đứng đầu PATH của OpenIDEA nên một `node.exe` ở đó sẽ che Node của dự án trong terminal / run config.
