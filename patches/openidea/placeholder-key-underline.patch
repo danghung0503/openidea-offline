@@ -1,0 +1,67 @@
+diff --git a/src/editor/lsp/configurationNavigation.test.ts b/src/editor/lsp/configurationNavigation.test.ts
+index 17364daa..dd18e81a 100644
+--- a/src/editor/lsp/configurationNavigation.test.ts
++++ b/src/editor/lsp/configurationNavigation.test.ts
+@@ -12,7 +12,7 @@ const { emitLocalIdeEvent } = await import("@/platform/ipc");
+ const { _emitEditorEvent } = await import("@/editor/api");
+ const { lspDoc } = await import("./lsp");
+ const { navigationExtension } = await import("./navigation");
+-const { requestNavigation, invalidateConfigurationNavigation, installConfigurationNavigationEvents, navigationWord } =
++const { requestNavigation, invalidateConfigurationNavigation, installConfigurationNavigationEvents, navigationWord, placeholderKeyAt } =
+   await import("./configurationNavigation");
+ 
+ const target: Location = {
+@@ -285,3 +285,18 @@ describe("configuration navigation result reuse", () => {
+     expect(lspGoto).toHaveBeenCalledTimes(2);
+   });
+ });
++
++describe("placeholderKeyAt", () => {
++  const line = '  @Value("${t24.api-key:abc}") String key;';
++  const at = (word: string) => line.indexOf(word) + 1;
++  it("covers the whole key from any of its parts", () => {
++    for (const part of ["t24", "api", "key:"]) {
++      const range = placeholderKeyAt(line, at(part));
++      expect(range && line.slice(range.from, range.to)).toBe("t24.api-key");
++    }
++  });
++  it("leaves the default value and code outside placeholders alone", () => {
++    expect(placeholderKeyAt(line, at("abc"))).toBeNull();
++    expect(placeholderKeyAt(line, at("String"))).toBeNull();
++  });
++});
+diff --git a/src/editor/lsp/configurationNavigation.ts b/src/editor/lsp/configurationNavigation.ts
+index e67fe940..8d8ba838 100644
+--- a/src/editor/lsp/configurationNavigation.ts
++++ b/src/editor/lsp/configurationNavigation.ts
+@@ -109,8 +109,12 @@ export function navigationWord(view: EditorView, offset: number): { from: number
+     const value = pomElementValueAt(view, offset);
+     if (value) return value;
+   }
+-  if (!isConfigurationDocument(view)) return view.state.wordAt(offset);
+   const line = view.state.doc.lineAt(offset);
++  if (!isConfigurationDocument(view)) {
++    // A Spring placeholder in code (`@Value("${t24.api-key:x}")`) names one configuration key:
++    // underline all of it, as the server resolves the whole key wherever the caret is in it.
++    return placeholderKeyAt(line.text, offset - line.from, line.from) ?? view.state.wordAt(offset);
++  }
+   const nameChar = /[\p{L}\p{N}_.$-]/u;
+   let from = offset - line.from;
+   let to = from;
+@@ -119,6 +123,16 @@ export function navigationWord(view: EditorView, offset: number): { from: number
+   return from < to ? { from: line.from + from, to: line.from + to } : null;
+ }
+ 
++/** The key of the `${key}` / `${key:default}` placeholder around column `col`, if any. */
++export function placeholderKeyAt(text: string, col: number, base = 0): { from: number; to: number } | null {
++  for (const m of text.matchAll(/\$\{([^:}"'$\s]+)/g)) {
++    const from = m.index + 2;
++    const to = from + m[1]!.length;
++    if (col >= from && col <= to) return { from: base + from, to: base + to };
++  }
++  return null;
++}
++
+ /** Indexing/refresh can be progress from this very lookup, and file changes the
+  * build writing its output after an edit. Do not cancel an explicit click for
+  * them; simply don't retain that answer. Source edits/restarts still invalidate
