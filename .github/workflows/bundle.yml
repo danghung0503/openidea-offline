@@ -114,7 +114,7 @@ jobs:
 
           mkdir -p "$B/tools/java-analyzer-mani/bin"
           cp ja/target/release/java-analyzer.exe "$B/tools/java-analyzer-mani/bin/"
-          printf '{\n  "version": "%s-mani",\n  "source": "patches/java-analyzer-visible-resources-dependents.patch"\n}\n' \
+          printf '{\n  "version": "%s-mani",\n  "source": "patches/*.patch"\n}\n' \
             "${JAVA_ANALYZER_TAG#v}" > "$B/tools/java-analyzer-mani/.openidea-tool.json"
 
           curl -fsSL -o "$B/plugins/$(basename "$THEME_URL")" "$THEME_URL"

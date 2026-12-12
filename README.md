@@ -43,7 +43,7 @@ chạy trên Windows → cấu trúc thư mục, launcher `.cmd` và manifest `.
 
 | Dùng cho | Tool |
 |---|---|
-| Spring Boot | `java-analyzer` (gốc) + `java-analyzer-mani` (**bản vá** [`patches/`](patches/): `@Value` ở module thư viện ↔ `application.yml` của module app), `jdtls`, `java-debug`, `lombok`, `lemminx` (pom.xml / XML), `yaml-language-server` |
+| Spring Boot | `java-analyzer` (gốc) + `java-analyzer-mani` (**bản vá** [`patches/`](patches/): `@Value` ở module thư viện ↔ `application.yml` của module app; Ctrl+click key trong `application.yml` về `@Value` / `getProperty`, kể cả key có sẵn của Spring Boot như `server.port` hay key thuộc `@ConfigurationProperties`), `jdtls`, `java-debug`, `lombok`, `lemminx` (pom.xml / XML), `yaml-language-server` |
 | Angular / TypeScript | `vtsls`, `typescript-language-server`, `angular-language-server`, `vscode-html/css/json-language-server`, `eslint`, `prettier`, `stylelint`, `tailwindcss-language-server`, `css-modules-kit`, `typescript-styled-plugin`, `js-debug` (debug trên trình duyệt) |
 | Giao diện | `plugins\lanfunoe.dark-plus-0.1.0.oiplugin` — theme VS Code Dark+ (có chữ ký marketplace OpenIDEA) |
 
