@@ -22,6 +22,10 @@ Cách 2 — trình duyệt: mở branch `bundle` › **Code › Download ZIP**
 ## Cài
 
 1. **Thoát OpenIDEA.**
+   *(Tuỳ chọn — OpenIDEA bản vá)* chạy `openidea\OpenIDEA_<phiên bản>_x64-mani-setup.exe`: OpenIDEA cùng phiên bản
+   `OPENIDEA_TAG` + các bản vá trong [`patches/openidea/`](patches/openidea/) (Ctrl+hover gạch chân cả key
+   `${t24.api-key}` trong code, thay vì chỉ `api` / `key`). Bộ cài **không ký số** → SmartScreen: *More info › Run anyway*.
+   Nếu đang dùng bản cài MSI, gỡ nó trước (Settings › Apps) để không có hai bản.
 2. Bấm đúp `install.cmd` trong thư mục vừa tải. Script:
    - copy `tools\*` vào `%LOCALAPPDATA%\ai.l0ng.openidea\tools` (hoặc thư mục cache tuỳ chỉnh / `OPENIDEA_LOCAL_DATA_DIR`),
    - gỡ nhãn "tải từ Internet" để SmartScreen không chặn `.exe`,
@@ -58,7 +62,8 @@ rồi ghi đè branch `bundle` (một commit duy nhất, không phình lịch s�
 Đổi phiên bản / danh sách tool: sửa `OPENIDEA_TAG`, `JAVA_ANALYZER_TAG`, `TOOLS`, `THEME_URL`.
 Mỗi file phải < 100 MB (giới hạn của git trên GitHub; không dùng LFS vì LFS phục vụ qua githubusercontent) —
 vd `biome` (101 MB) bị bỏ, máy công ty cài qua npm được.
-Khi upstream java-analyzer đã có bản sửa tương đương thì xoá file trong `patches/`.
+Bản vá java-analyzer: `patches/*.patch`; bản vá OpenIDEA: `patches/openidea/*.patch` (job `openidea-app` build thành
+`openidea/*-mani-setup.exe`). Khi upstream đã có bản sửa tương đương thì xoá file vá tương ứng.
 
 ## Giấy phép
 

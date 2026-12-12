@@ -45,6 +45,8 @@ New-Item -ItemType Directory -Force -Path $ToolsDir | Out-Null
 Copy-Item -Recurse -Force -Path (Join-Path $Here 'tools\*') -Destination $ToolsDir
 # File giải nén từ zip tải trên mạng mang "Mark of the Web" -> SmartScreen chặn exe. Gỡ nhãn này.
 Get-ChildItem -Recurse -File $ToolsDir | Unblock-File -ErrorAction SilentlyContinue
+# Bộ cài OpenIDEA bản vá (openidea\*-setup.exe) cũng vậy.
+Get-ChildItem -File (Join-Path $Here 'openidea') -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
 
 $Patched = Join-Path $ToolsDir 'java-analyzer-mani\bin\java-analyzer.exe'
 $v = & $Patched --version 2>&1

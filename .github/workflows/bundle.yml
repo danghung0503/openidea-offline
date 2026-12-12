@@ -9,6 +9,8 @@ name: Bundle (Windows x64)
 #            -> same layout, launchers and manifests as the IDE writes on Windows
 #   - java-analyzer-mani: java-analyzer + patches/*.patch, built to .exe
 #   - theme plugin package (.oiplugin, signed by the OpenIDEA marketplace)
+#   - openidea/: OpenIDEA itself (NSIS setup.exe, unsigned) = OPENIDEA_TAG + patches/openidea/*.patch,
+#                because the company PC cannot build and cannot download release assets
 
 on:
   push:
@@ -39,7 +41,62 @@ permissions:
   contents: write
 
 jobs:
+  # OpenIDEA with patches/openidea/*.patch, as an NSIS installer (~63 MB; the MSI is ~89 MB and the
+  # raw exe over 100 MB). Same steps as upstream's release-build.yml, unsigned.
+  openidea-app:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Checkout OpenIDEA ${{ env.OPENIDEA_TAG }}
+        uses: actions/checkout@v4
+        with:
+          repository: l0ng-ai/openidea
+          ref: ${{ env.OPENIDEA_TAG }}
+          path: oi
+      - name: Apply OpenIDEA patches
+        working-directory: oi
+        run: |
+          for p in ../patches/openidea/*.patch; do echo "applying $p"; git apply --whitespace=nowarn "$p"; done
+          git diff --stat
+          # tauri reads the first tauri.conf.json it finds; mobile/ would win over src-tauri/
+          rm -f mobile/tauri.conf.json
+      - uses: pnpm/action-setup@v4
+        with: { version: 11 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: oi/pnpm-lock.yaml }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-msvc }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: oi
+          key: openidea-app
+      - working-directory: oi
+        run: pnpm install --frozen-lockfile
+      - name: Build OpenIDEA (NSIS)
+        working-directory: oi
+        run: >-
+          pnpm exec tauri build --target x86_64-pc-windows-msvc --bundles nsis
+          --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Collect installer
+        run: |
+          set -euo pipefail
+          mkdir -p app
+          for f in oi/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe; do
+            cp "$f" "app/$(basename "$f" -setup.exe)-mani-setup.exe"
+          done
+          ls -la app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openidea-app
+          path: app/*.exe
+          retention-days: 7
+
   bundle:
+    needs: openidea-app
     runs-on: windows-latest
     defaults:
       run:
@@ -103,12 +160,18 @@ jobs:
           P=oi/target/release/examples/prefetch.exe
           "$P" "$L" $TOOLS
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: openidea-app
+          path: dist/openidea
+
       - name: Assemble bundle
         run: |
           set -euo pipefail
           L="$RUNNER_TEMP/local"
           B=dist
-          rm -rf "$B" && mkdir -p "$B/plugins" "$B/patches"
+          find "$B" -mindepth 1 -maxdepth 1 ! -name openidea -exec rm -rf {} +
+          mkdir -p "$B/plugins" "$B/patches"
           cp -r "$L/tools" "$B/tools"
           rm -rf "$B"/tools/.staging-* "$B"/tools/.previous-* "$B"/tools/.downloads
 
@@ -119,7 +182,8 @@ jobs:
 
           curl -fsSL -o "$B/plugins/$(basename "$THEME_URL")" "$THEME_URL"
           cp windows/install.ps1 windows/install.cmd README.md "$B/"
-          cp patches/*.patch "$B/patches/"
+          cp -r patches/. "$B/patches/"
+          ls -la "$B/openidea"
 
           "$B/tools/java-analyzer-mani/bin/java-analyzer.exe" --version
           find "$B/tools" -maxdepth 2 -name '.openidea-tool.json' | sort
